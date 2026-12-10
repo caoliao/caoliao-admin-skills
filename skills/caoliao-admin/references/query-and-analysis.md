@@ -29,7 +29,7 @@ project_id 是分区，workspace_id 是工作台，view_id 是工作台视图，
 
 确认连接身份或排查可用能力时，调用 auth_get_context，参数为 request={}；只查某项时用 request={"operations":["gallery_list"]}（最多20项）。未知工具返回 unknown_operation，不能当作有权限。无需每次查数前重复调用。organization 是当前凭证绑定组织；OAuth 和个人 API Key 都按成员身份处理并带 user_id，历史组织 API Key 的 user_id 为 null，不把它当自然人账号。access_level 是组织当前的最高权限。
 
-effective_scopes 反映现行授权规则；capabilities[].available 只检查当前凭证及已知配置，不保证资源/项目权限、套餐容量或实际调用成功。required_scope=null 只出现在当前身份和额度这两个发现类操作上，不代表匿名可用，也不代表其他操作不需要 scope。权限不足按正常授权处理；完整工具参数始终以 tools/list 为准，不凭 scope 名猜测未实现的操作。
+effective_scopes 反映现行授权规则；capabilities[].available 只检查当前凭证及已知配置，不保证资源/项目权限、套餐容量、数据库连接或服务健康。required_scope=null 只出现在当前身份和额度这两个发现类操作上，不代表匿名可用，也不代表其他操作不需要 scope。权限不足按正常授权处理；完整工具参数始终以 tools/list 为准，不凭 scope 名猜测未实现的操作。
 
 ## 高级成员的表单与记录查询
 
@@ -41,7 +41,7 @@ effective_scopes 反映现行授权规则；capabilities[].available 只检查�
 4. 高级成员的 `record_list.total` 固定为 `null`（未知）；`truncated=true` 表示达到返回数量或权限核验上限。即使 `rows=[]`，也不能据此认定没有可见记录。缩小时间、码或表单范围；该工具没有翻页，不通过重复同一请求遍历全量，也不从样本推算总数。
 5. `record_list.filters.field_equals` 按逐条鉴权后的可见展示值精确匹配；隐藏字段和脱敏前原文不能被筛选探测。字段聚合及 `result_values` / `result_value_texts` 筛选需要当前完整管理权限，或限定唯一表单和本次全部具有管理权限的 `qrcode_ids`。拒绝时不能删掉条件后声称已回答原问题。
 
-码详情按当前资源权限返回，子码字段脱敏；关联记录的 `total=null` 表示未知，`truncated=true` 表示不完整。旧环境若仍返回 `forms[].records.available=false`，改用 `record_list` / `record_get`，不能解释为零条记录。统计被拒绝时不能从记录样本估算。高级成员的扫码统计限于当前有权查看的码；超过500个码时限定 `scope.qrcode_ids`。报表成员视图按原时间窗和当前权限重算，检查 `run.view`，不能解释为组织冻结原值；不含共享分析正文或固定筛选原文，原文字段聚合另需实际管理权。选建码模板用 `templates_list_editable`（默认摘要）选定后再用 `templates_get_schema`；不得用组织凭证绕过当前权限拒绝。
+码详情按当前资源权限返回，子码字段脱敏；关联记录的 `total=null` 表示未知，`truncated=true` 表示不完整。旧环境若仍返回 `forms[].records.available=false`，改用 `record_list` / `record_get`，不能解释为零条记录。统计被拒绝时不能从记录样本估算。高级成员扫码统计按NC当前授权码集过滤；超过500个码时限定 `scope.qrcode_ids`。报表成员视图按原时间窗和当前权限重算，检查 `run.view`，不能解释为组织冻结原值；不含共享分析正文或固定筛选原文，原文字段聚合另需实际管理权。选建码模板用 `templates_list_editable`（默认摘要）选定后再用 `templates_get_schema`；不得用组织凭证绕过当前权限拒绝。
 
 ## 时间窗
 
@@ -57,6 +57,15 @@ effective_scopes 反映现行授权规则；capabilities[].available 只检查�
 |---|---|---|
 | `auth_get_context` | `request={}`；或 `request={"operations":["gallery_list"]}` | 当前组织、认证类型、有效 scopes、各工具能力；不返回凭证、不切换组织 |
 | `usage_get` | `request={}` | 当前组织 MCP/API 当日额度：建码、表单和模板、上传的 limit/used/reserved/remaining，读调用是否已降速及频率上限；网页操作不计入。额度不足先等 reserved 操作完成或到 reset_at，不换幂等键重提 |
+
+### 动态入口工具（按需调用扩展能力）
+
+| 工具 | 参数 | 返回与边界 |
+|---|---|---|
+| `caoliao_find_actions` | `keyword` / `category` / `impact` / `limit`（均可选） | 检索未直出的扩展动作（巡检、模板库、标签、模板建改、跳转/聚合/静态码、分区共用/单码模板、额度与记录动态等）；不传参返回分类概览；不含高危删除 |
+| `caoliao_describe_action` | `action` | 返回单个扩展动作的扁平参数说明、所需 scope、调用入口（`caoliao_read` 或 `caoliao_write`）与最小示例 |
+| `caoliao_read` | `action`、`arguments`（可选） | 执行只读扩展动作（`impact=read`），`arguments` 直接传字段对象即可，写动作会被拦截 |
+| `caoliao_write` | `action`、`arguments`（可选） | 执行写入扩展动作（`impact=write`），只读与高危删除动作会被拦截 |
 
 ### 语义分析与记录工具（分析主力）
 
@@ -126,7 +135,7 @@ effective_scopes 反映现行授权规则；capabilities[].available 只检查�
 以下为参数形态示例；ID、字段ID、时间范围和选项值须替换为本次查询获得的真实值，示例不授予任何访问权限。
 
 - 时间窗两端为包含边界。epoch 秒可传整数或数字字符串，例如 `1786982400`、`"1786982400"`，均对应 `"2026-08-18T00:00:00+08:00"`；也接受 `"2026-08-18 00:00+08:00"`。不传无时区字符串，不把毫秒当秒。
-- 优先传原生对象与数组。为兼容客户端序列化，`scope` / `filters` 也接受 JSON 字符串；其中数组字段支持原生数组、JSON数组字符串或单个裸值（归一成单元素数组）。例如 `{"form_ids":["ACTUAL_FORM_ID"]}`、`{"form_ids":"[\"123\"]"}`、`{"form_ids":"123"}`。兼容形态不改变字段、权限或业务过滤限制。
+- 优先传原生对象与数组。为兼容客户端序列化，`scope` / `filters` 也接受 JSON 字符串；其中数组字段支持原生数组、JSON数组字符串或单个裸值（归一成单元素数组）。例如 `{"form_ids":["123"]}`、`{"form_ids":"[\"123\"]"}`、`{"form_ids":"123"}`。兼容形态不改变字段、权限或业务过滤限制。
 - `group_by` 可传单维字符串、两维数组 `["form","month"]` 或逗号串 `"form,month"`；最多两个不同维度，重复维度和三维及以上会被拒绝。维度必须由该指标声明支持。
 - `field_value` 需 `field_id` 和唯一的 `scope.form_ids`，可放在任意一维，但不能重复；仅支持该维度的记录指标可用，计划类不支持。`field_id` 必须来自 `form_get`，不能拿字段名称代替。个人授权的字段筛选/聚合按上文实际权限判断，不能靠换参数形态绕过。
 - `view_node` 分组必须提供 `view_id`（来自 `views_list`）。同一码可以在不同视图分别挂载，不指定视图无法确定按哪个节点分组；其他分组不需要这个参数。
@@ -134,7 +143,7 @@ effective_scopes 反映现行授权规则；capabilities[].available 只检查�
 字段精确匹配示例（仅当前身份支持时使用）：
 
 ```json
-{"filters":{"form_ids":["ACTUAL_FORM_ID"],"field_equals":[{"field_id":"ACTUAL_FIELD_ID","value":"异常"}]},"time":{"from":"2026-08-01T00:00:00+08:00","to":"2026-08-31T23:59:59+08:00"},"limit":50}
+{"filters":{"form_ids":["123"],"field_equals":[{"field_id":"1001","value":"异常"}]},"time":{"from":"2026-08-01T00:00:00+08:00","to":"2026-08-31T23:59:59+08:00"},"limit":50}
 ```
 
 这是 `record_list` 的参数，不加 `request` 包裹；填写记录的全部字段、审核链和附件用 `record_get` 查看。审核筛选如 `filters.audit_status=["待审核"]`；`query_metrics` 的记录族使用 `scope.audit_status`，取值相同。未删除记录包括待审核记录，不能默认当作全部已审核通过。
@@ -142,7 +151,7 @@ effective_scopes 反映现行授权规则；capabilities[].available 只检查�
 ## 结果读取规则
 
 - `list_metrics` 的目录还包含 `states`（`scope.state_ids` 的来源）、`workspaces`（工作台/业务系统）、`org`（组织信息）。指标分记录、周期计划、待办、扫码四族；平台派生量按适用性裁剪，组织自定义口径可能为空。目录空或被裁剪不等于组织未使用该能力，先检查权限、`truncated`、`degraded` 与 `notes`。
-- `query_metrics` 的分组行从 `result.groups[].group_key` / `value` 取值；**`result.columns[].name` 是列的语义标识，不是行对象的动态取值键**。不能写成 `row[column.name]`。双维的 `group_key` / `group_label` 是按维度名索引的对象，例如 `{"form":"EXAMPLE_FORM_ID","month":"2026-08"}`，不依赖对象键顺序。
+- `query_metrics` 的分组行从 `result.groups[].group_key` / `value` 取值；**`result.columns[].name` 是列的语义标识，不是行对象的动态取值键**。不能写成 `row[column.name]`。双维的 `group_key` / `group_label` 是按维度名索引的对象，例如 `{"form":"2693999","month":"2026-08"}`，不依赖对象键顺序。
 - 平台注册指标（L0.5）中的比例数值点可含 `numerator` / `denominator`。组织自定义 `source=org_metric` 路径暂缺这两个字段，也不支持双维交叉；字段缺失不代表比例算错，不自行编造分子分母。不要将 `query_metrics` 分组行与 `run_report` 的数组行协议混用。
 - 聚合的 `drill_down` 只在服务端能精确表达相应记录集时提供；不能把缺失/null 解释为统计值为零。双维的例外、截断和组合数上限见下方流程③。
 
@@ -159,7 +168,7 @@ effective_scopes 反映现行授权规则；capabilities[].available 只检查�
 ## 常用分析流程
 
 **① 出数 + 下钻**
-`query_metrics{metric:"record_submission_count", time, group_by:"form"}` → 每组返回 `{group_key:"EXAMPLE_FORM_ID", group_label:"示例巡检表", value:12, drill_down:{filters:{form_ids:["EXAMPLE_FORM_ID"]}, time}}`。把某组的 `drill_down` **原样**作为 `record_list` 的 `filters` + `time` 传入，就得到构成这个数字的记录。不分组时 `result.value` 是总量，分组时 `result.value` 为 null、看 `groups`。
+`query_metrics{metric:"record_submission_count", time, group_by:"form"}` → 每组返回 `{group_key:"2693999", group_label:"动火作业检查", value:734, drill_down:{filters:{form_ids:["2693999"]}, time}}`。把某组的 `drill_down` **原样**作为 `record_list` 的 `filters` + `time` 传入，就得到构成这个数字的记录。不分组时 `result.value` 是总量，分组时 `result.value` 为 null、看 `groups`。
 
 **② 按字段取值分布 / 合格率（服务端聚合，禁止抽样）**
 1. `form_get{form_id}` 找到目标字段的 `field_id`（如「检查结果」）。
@@ -168,7 +177,7 @@ effective_scopes 反映现行授权规则；capabilities[].available 只检查�
 约束：`field_value` 必须配 `field_id` 且 `scope.form_ids` **恰好一个表单**；只有记录统计类指标支持它，计划类（`plan_task_*`）不支持。
 
 **③ 双维交叉（区域×班次、表单×月份）**
-`group_by:["form","month"]`（或 `"form,month"`，最多两维，不能相同）→ `group_key` 与 `group_label` 变成**按维度名做键的对象**：`{form:"EXAMPLE_FORM_ID", month:"2026-08"}`，用维度名取值，别假设键序。存在 `drill_down` 时，它已组合该组可表达的过滤条件和时间窗，原样传给 `record_list`。
+`group_by:["form","month"]`（或 `"form,month"`，最多两维，不能相同）→ `group_key` 与 `group_label` 变成**按维度名做键的对象**：`{form:"2693999", month:"2026-08"}`，用维度名取值，别假设键序。存在 `drill_down` 时，它已组合该组可表达的过滤条件和时间窗，原样传给 `record_list`。
 
 - **下钻不是每组必有**：两维条件无法精确合并、分组键是 SQL NULL，或指标本身不支持记录下钻时，不提供该组的 `drill_down`，不能自行补一个宽泛查询冒充该组明细。当前 `field_value` 放在第二维可以正常聚合，但不能自动合并两维的下钻条件，`notes` 会解释；这不表示聚合数字无效。支持的记录指标可按需将 `field_value` 放在第一维重新查询，仍以实际返回为准。
 - **上限限制交叉后的组合数，不是每维各取多少**：20 个表单 × 30 天可能有600组；双维 `limit=500` 仍可能截断。默认30组，单维或不分组上限200，双维上限500；超限参数会报错，不静默钳制。达到上限时检查 `notes`，不要把已返回组当作全部；收窄范围/时间窗，或按问题改为单维查询。
@@ -210,7 +219,7 @@ effective_scopes 反映现行授权规则；capabilities[].available 只检查�
 **分区不能当分组维度**——底层看板不按分区拆扫码量。要比较分区就分别用 `scope:{project_ids:[…]}` 查几次。
 可以在同一时间窗对照扫码次数和记录提交量，但二者不是一一对应的事件。比值只能作为趋势参考，不能把差值解释为“扫了没填的人数”，也不能直接当作精确转化率。
 
-⚠️ **两族按码分组的 `group_key` 不是同一套**，对照时必须先对齐：扫码族给的是 **coding**（示例占位符 `EXAMPLE_CODING`），记录族给的是 **qrcode_id**（示例占位符 `EXAMPLE_QRCODE_ID`）。
+⚠️ **两族按码分组的 `group_key` 不是同一套**，对照时必须先对齐：扫码族给的是 **coding**（如 `q2P8dlH`），记录族给的是 **qrcode_id**（如 `400369812`）。
 - **不要靠 `group_label`（码名）配对**——同名码多份是草料常态，靠名字会配错。
 - 正确做法：用 `list_metrics` 返回的 `catalog.qrcodes[]`（每项同时有 `qrcode_id` 与 `coding`）或 `qrcodes_list`（返回 `{name,id,coding}`）建立映射，再按 id 对上。
 - 码多时先各自取 TOP N，只对交集里的码比较扫码与提交量，并说明这是 TOP N 而非全量。
@@ -255,7 +264,7 @@ effective_scopes 反映现行授权规则；capabilities[].available 只检查�
 用户问“这条报修后来谁跟进、处理到哪一步”时，先用 record_list 定位具体填写记录，有歧义再让用户确认。工具针对一条记录，不接收表单 form_id 或二维码 ID。用 record_get 了解原始内容，按需调用 record_activities_list；无需重复查完整表单或组织。
 
 ```json
-{"request":{"record_id":"ACTUAL_RECORD_ID","page":1,"page_size":20}}
+{"request":{"record_id":"12","page":1,"page_size":20}}
 ```
 
 示例 ID 须替换为查询所得真实记录 ID。也可传 `record_url` 替代 `record_id`。page 默认1、最大1000；page_size 默认20、最大50。结果在 data 中，包含 record_id、access、items、page。动态按 ID 从早到晚排列；page.has_more=true 时继续下一页，未读完须明确说明。
@@ -264,8 +273,8 @@ effective_scopes 反映现行授权规则；capabilities[].available 只检查�
 - items 包含活动类型、时间（秒）、操作人展示名和文本/媒体；进度动态可有 progress.before/after，关联填表或回复仅返回引用。关联对象原文必须单独鉴权，不能从引用推断其内容。
 - 本接口只返回正常且已通过审核或无需审核的动态；附件保留现有访问规则。提醒人、定位和内部操作参数不输出，不能声称返回网页所有字段。未知活动类型保留为 other，不自行猜测。
 - 阅读不标记已读，不添加评论、不修改处理进度、不发送提醒。当前工具不支持全组织动态检索或实时订阅。
-- 先检查当前连接是否提供此工具。当前连接缺少此工具时说明暂不支持；不能把 record_get 当前状态冒充完整后续动态。
+- 先检查当前连接是否提供此工具。旧环境未部署时如实说明暂不支持；不能把 record_get 当前状态冒充完整后续动态。
 
 ### 套餐与额度
 
-`usage_get` 返回当前连接实际采用的套餐和额度；按组织主账号套餐计量，同一组织的 MCP、REST、OAuth 与 API key 共享，网页操作不计入。查询失败或结果与用户已知套餐不符时，说明当前无法核实套餐。`enforced=false` 表示未强制执行，不能据此承诺无限额度。
+`usage_get` 返回当前连接实际采用的套餐和额度；按组织主账号套餐计量，同一组织的 MCP、REST、OAuth 与 API key 共享，网页操作不计入。套餐查询暂时不可用时服务优先沿用缓存，再回退免费档；发现与用户套餐不符时说明需要排查套餐查询，不直接断言账号已降级。`enforced=false` 表示未强制执行，不能据此承诺无限额度。

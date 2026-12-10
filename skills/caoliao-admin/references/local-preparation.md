@@ -18,7 +18,7 @@
 
 模板创建前即可用客户端字段 key 准备所有 rows。创建后保存原始响应，使用随包 [prepare_batch.py](../scripts/prepare_batch.py) 一次性转换为真实 ID，无需逐条重写 values。脚本不猜字段、不申请上传、不提交建码。
 
-`rows.json` 为 UTF-8 JSON 数组，编号保持文本；媒体值来自已查询到 temporary_available 的 value_for_media_field：
+`rows.json` 为 UTF-8 JSON 数组，编号保持文本；媒体值用已上传文件的 file_key：
 
 ```json
 [{"item_key":"row-001","values":{"asset_no":"IT-001","photo":[{"file_key":"free/ACTUAL_FILE_KEY.jpg"}]}}]
@@ -29,7 +29,7 @@
 从 skill 目录执行（路径按实际位置替换）：
 
 ```text
-python scripts/prepare_batch.py --template template.json --rows rows.json --name-field asset_no --name-prefix "设备-" --output prevalidate.json
+python scripts/prepare_batch.py --template template.json --rows rows.json --name-field asset_no --name-prefix "WB资产体验-" --output prevalidate.json
 ```
 
 输出已经是 qrcodes_prevalidate 的完整 `{"request":{...}}` 参数。一次最多100条，更多数据先在本地拆批；输出文件必须未存在，避免覆盖已校验请求。显式目标目录可加 `--category-id`。脚本检查缺失映射、重复 item_key、重复目标字段、名称长度和请求大小；字段类型、必填与权限仍以 MCP 预校验为准。
@@ -38,12 +38,12 @@ python scripts/prepare_batch.py --template template.json --rows rows.json --name
 
 - 本批统一前缀：用上述 `--name-field` 与 `--name-prefix`，自动生成每条 item.name。
 - 逐项已有名称：rows 内提供 name，不传上述选项；脚本不会覆盖名称。
-- 使用模板命名规则：不提供 name 和命名选项，输出空 name，让现有模板规则生效。新建模板原本就支持 `name_rule:[{"type":"text","value":"设备-"},{"type":"cmpId","value":"asset_no"}]`，其中 asset_no 是本次创建的可变文本字段 key；已保存的字段 ID 以创建响应的映射为准。只在用户希望此模板后续子码也使用该规则时配置；一次导入的前缀使用本批名称即可，不为此修改已有模板。
+- 使用模板命名规则：不提供 name 和命名选项，输出空 name，让现有模板规则生效。新建模板原本就支持 `name_rule:[{"type":"text","value":"WB资产体验-"},{"type":"cmpId","value":"asset_no"}]`，其中 asset_no 是本次创建的可变文本字段 key；NC 保存时转换 ID。只在用户希望此模板后续子码也使用该规则时配置；一次导入的前缀使用本批名称即可，不为此修改已有模板。
 
 脚本保留字段值的类型及内容，不从本地文件路径自动构造媒体值。预校验 valid:true 后，使用同一 request 加本批固定 idempotency_key 提交，不能重新让模型抄写整批数据。
 
 ## 多文件执行
 
-每个文件单独申请上传是当前工具契约。申请与查询按客户端能力执行，不假造批量接口；每个文件保留自己的 item_key、幂等键、凭证及状态。凭证准备后可用 upload_file.cjs 清单模式最多4路并发发送字节，见文件上传说明。发送后仍逐个用 MCP 查状态，不能按结束顺序将照片回填到行。
+一次 assets_request_upload 用 files 申请整批文件（最多 50 个，更多分批，每批一个幂等键），返回按 file_name 对应的 file_key。文件多时用随包 upload_file.py 或 upload_file.cjs 的 `--batch` 一次传完，同时最多 4 个，见文件上传说明。回填到行时按 file_name 找 file_key，不按上传完成的先后顺序；同名文件放在不同批次申请。上传成功的文件直接用于预校验，不逐个查询状态。
 
 本轮组织、目标和模板版本未变化时，复用已获得的目标及 schema；权限拒绝或版本变化才刷新。轮询遵守 poll_after_seconds。排查耗时时分别记录资料整理、上传、建码等待、核验、下载的实际起止时间及调用次数，不把客户端推理耗时归因于接口，也不预估提速比例。
